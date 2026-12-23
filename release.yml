@@ -1,0 +1,41 @@
+name: Release Avalanche
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash build-avalanche.sh
+      - run: ditto -c -k --keepParent "Avalanche.app" Avalanche-mac.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: Avalanche-mac.zip }
+  other:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install PySide6 python-xlib pyinstaller
+      - run: pyinstaller --onefile --windowed --name Avalanche avalanche.py
+      - if: runner.os == 'Windows'
+        run: move dist\Avalanche.exe Avalanche-windows.exe
+      - if: runner.os == 'Linux'
+        run: tar -C dist -czf Avalanche-linux.tar.gz Avalanche
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ runner.os }}
+          path: Avalanche-*
+  release:
+    needs: [mac, other]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { merge-multiple: true }
+      - run: gh release create "v1.${{ github.run_number }}" Avalanche-* --repo "${{ github.repository }}" --title "Avalanche 1.${{ github.run_number }}"
+        env:
+          GH_TOKEN: ${{ github.token }}
